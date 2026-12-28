@@ -14,7 +14,12 @@ namespace PKForge.App;
 /// </summary>
 internal static class DesktopWindowSetup
 {
-    private static readonly HashSet<Key> Held = [];
+    /// <summary>
+    /// The keys held down and when each was last heard. A page that closes under a key can swallow its
+    /// release, so a key that was silent for longer than the OS's repeat delay is a new press.
+    /// </summary>
+    private static readonly Dictionary<Key, long> Held = [];
+    private const long LongestRepeatDelayMs = 700;
 
     public static void Attach(Microsoft.Maui.Controls.Window window) =>
         window.Created += (_, _) =>
@@ -43,7 +48,9 @@ internal static class DesktopWindowSetup
         }
         if (IsTyping(sender) || Resolve(e.Key) is not { } button) return;
         // The OS repeats a held key: directions and shoulders scroll, other buttons fire once.
-        var repeat = !Held.Add(e.Key);
+        var now = Environment.TickCount64;
+        var repeat = Held.TryGetValue(e.Key, out var last) && now - last < LongestRepeatDelayMs;
+        Held[e.Key] = now;
         if (repeat && button is not (PadButton.Up or PadButton.Down or PadButton.Left or PadButton.Right or PadButton.L or PadButton.R))
         {
             e.Handled = true;
