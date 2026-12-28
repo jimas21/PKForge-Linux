@@ -133,6 +133,9 @@ public sealed class App : Application
             // opened or closed, a split screen. The Thor at Auto keeps exactly 1.
             Services.UiScaleSetting.ApplyToPainters(DeviceDisplay.MainDisplayInfo.Width, DeviceDisplay.MainDisplayInfo.Height);
             window.SizeChanged += (_, _) => Services.UiScaleSetting.ApplyToPainters(window.Width, window.Height);
+#if !ANDROID
+            DesktopWindowSetup.Attach(window);
+#endif
             return window;
         }
         catch (Exception error)

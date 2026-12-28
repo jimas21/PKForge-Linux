@@ -1,5 +1,7 @@
 using System.Globalization;
+#if ANDROID
 using Android.Content;
+#endif
 using PKForge.Domain;
 using PKForge.Infrastructure;
 
@@ -10,7 +12,7 @@ namespace PKForge.App.Services;
 /// preference with its exact type, builds the archive, keeps a safety archive before an
 /// import, and remembers the folders to link again.
 /// </summary>
-public static class AppDataTransfer
+public static partial class AppDataTransfer
 {
     private const int SafetyArchivesKept = 3;
 
@@ -19,6 +21,7 @@ public static class AppDataTransfer
     /// <summary>Safety archives live beside the data but outside what an archive holds.</summary>
     public static string SafetyFolder => Path.Combine(Root, "data-safety");
 
+#if ANDROID
     // MAUI keeps Preferences.Default in the app's default shared preferences file.
     private static ISharedPreferences Store =>
         Android.App.Application.Context.GetSharedPreferences($"{Android.App.Application.Context.PackageName}_preferences", FileCreationMode.Private)
@@ -60,6 +63,7 @@ public static class AppDataTransfer
         }
         if (!editor.Commit()) throw new IOException("The settings could not be saved.");
     }
+#endif
 
     /// <summary>Writes an archive of everything here to <paramref name="path"/>.</summary>
     public static DataArchiveManifest ExportTo(string path)

@@ -1,6 +1,8 @@
+#if ANDROID
 using Android.Views;
 using Android.Widget;
 using Microsoft.Maui.Platform;
+#endif
 using PKForge.App.Services;
 using PKForge.App.ViewModels;
 using PKForge.Chrome;
@@ -8,7 +10,9 @@ using PKForge.Domain;
 using SkiaSharp;
 using SkiaSharp.Views.Maui;
 using SkiaSharp.Views.Maui.Controls;
+#if ANDROID
 using View = Android.Views.View;
+#endif
 
 namespace PKForge.App.Views;
 
@@ -94,6 +98,7 @@ internal sealed partial class SetupWizard : ISystemBackHandler, IPadSounds
 
     // ── Over the window ────────────────────────────────────────────────────
 
+#if ANDROID
     private SKCanvasView? _canvas;
     private View? _view;
     private FramePacer? _pacer;
@@ -137,6 +142,7 @@ internal sealed partial class SetupWizard : ISystemBackHandler, IPadSounds
             Redraw();
         }
     }
+#endif
 
     private void Redraw() => _pacer?.Kick();
 

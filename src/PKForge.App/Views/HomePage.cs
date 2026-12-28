@@ -225,6 +225,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
 
     private Grid _hostGrid = null!;
 
+#if ANDROID
     /// <summary>
     /// The shelf's selection is drawn by PKForge (the cyan frame); Android's own focused
     /// state is the grey box that sticks around until the next tap, so it is disabled here.
@@ -313,6 +314,7 @@ public sealed partial class HomePage : ContentPage, ISystemBackHandler
             };
         };
     }
+#endif
 
     // Once per launch, not per page: a color scheme change rebuilds Home, and the new page
     // must not scan, welcome or check for updates again.

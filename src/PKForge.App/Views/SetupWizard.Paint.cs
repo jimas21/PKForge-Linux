@@ -168,6 +168,7 @@ internal sealed partial class SetupWizard
         MainThread.BeginInvokeOnMainThread(Redraw);
     }
 
+#if ANDROID
     private void Measure()
     {
         if (_view is not { IsAttachedToWindow: true } view || _canvas is not { } canvas || _info.Width == 0) return;
@@ -175,6 +176,7 @@ internal sealed partial class SetupWizard
         view.GetLocationInWindow(at);
         if (_home.MeasureStage(_info, new(at[0] + ScreenEdge.Of(canvas, canvas.CanvasSize.Width).Left, at[1]))) _pieces++;
     }
+#endif
 
     private SKImage? Picture(string name, SKSizeI size, object key, Action<SKCanvas> paint, bool opaque = false)
     {

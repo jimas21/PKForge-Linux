@@ -13,8 +13,12 @@ public static class MauiProgram
 {
     public static MauiApp CreateMauiApp()
     {
+#if ANDROID
         // First thing: every crash from here on leaves a report the player can share.
         Services.AppLog.Install();
+#else
+        DesktopPaths.UseXdgDataHome();
+#endif
         Services.PerfTrace.SinceProcessStart("start.maui-program");
         var buildWatch = System.Diagnostics.Stopwatch.StartNew();
         var builder = MauiApp.CreateBuilder();
@@ -35,7 +39,15 @@ public static class MauiProgram
             }
             catch (Exception) { return null; } // a missing frame draws nothing
         };
-        builder.UseMauiApp<App>().UseSkiaSharp()
+        builder.UseMauiApp<App>()
+#if ANDROID
+            .UseSkiaSharp()
+#else
+            // Linux/SteamOS: every control is drawn by Avalonia instead of a native toolkit.
+            .UseAvaloniaApp()
+            .UseAvaloniaEssentials()
+            .UseAvaloniaSkiaSharp()
+#endif
             .ConfigureFonts(fonts =>
             {
                 fonts.AddFont("MPLUSRounded1c-Regular.ttf", "Rounded");
@@ -43,6 +55,10 @@ public static class MauiProgram
                 // Best displayed at font-size 16 or multiples (it is a pixel font).
                 fonts.AddFont("NDS12.ttf", "PixelUI");
             });
+#if !ANDROID
+        // The log lives in FileSystem.AppDataDirectory, which exists once Essentials is set up.
+        Services.AppLog.Install();
+#endif
         // Pokémon History reaches every save session the engine opens, and only while it is on.
         builder.Services.AddSingleton<ISaveEngine>(_ => new SaveEngine { History = Services.PokemonHistorySetting.Active });
         builder.Services.AddSingleton<IGameDataService, GameDataService>();
@@ -141,8 +157,23 @@ public static class MauiProgram
         builder.Services.AddSingleton<IFolderPicker, AndroidFolderPicker>();
         builder.Services.AddSingleton<IFolderFileAccess, AndroidFolderFileAccess>();
         builder.Services.AddSingleton<IEmulatorDetectionService, AndroidEmulatorScanner>();
+#else
+        builder.Services.AddSingleton<DesktopFileAccess>();
+        builder.Services.AddSingleton<ISaveFileAccess>(sp => sp.GetRequiredService<DesktopFileAccess>());
+        builder.Services.AddSingleton<IFolderFileAccess>(sp => sp.GetRequiredService<DesktopFileAccess>());
+        builder.Services.AddSingleton<DesktopPickers>();
+        builder.Services.AddSingleton<IDocumentPicker>(sp => sp.GetRequiredService<DesktopPickers>());
+        builder.Services.AddSingleton<IFolderPicker>(sp => sp.GetRequiredService<DesktopPickers>());
+        builder.Services.AddSingleton<IMusicPlayer, Platforms.Android.MusicPlayer>();
+        builder.Services.AddSingleton<ISecondaryDisplayHost, AndroidSecondaryDisplayHost>();
+        builder.Services.AddSingleton<IEmulatorDetectionService, DesktopEmulatorScanner>();
 #endif
+#if ANDROID
         builder.Services.AddSingleton<IWatchedRootStore, PreferencesWatchedRootStore>();
+#else
+        builder.Services.AddSingleton<PreferencesWatchedRootStore>();
+        builder.Services.AddSingleton<IWatchedRootStore, DesktopWatchedRootStore>();
+#endif
         builder.Services.AddSingleton<BoxBrowserViewModel>();
         builder.Services.AddSingleton<IBoxPager>(sp => sp.GetRequiredService<BoxBrowserViewModel>());
         builder.Services.AddTransient<BoxBrowserPage>();

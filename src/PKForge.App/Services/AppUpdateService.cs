@@ -1,5 +1,7 @@
 using System.Text.Json;
+#if ANDROID
 using Android.App;
+#endif
 using PKForge.Domain;
 
 #if ANDROID
@@ -219,6 +221,11 @@ public sealed class AppUpdateService
             || maker.Equals("POCO", StringComparison.OrdinalIgnoreCase)
             || maker.Equals("Redmi", StringComparison.OrdinalIgnoreCase));
 #pragma warning restore CA1416
+#else
+    // Desktop builds update through their package (Flatpak, AppImage), never by themselves.
+    private static bool CanRequestInstalls() => false;
+
+    public static bool OpenInstallPermissionSettings() => false;
 #endif
 }
 
