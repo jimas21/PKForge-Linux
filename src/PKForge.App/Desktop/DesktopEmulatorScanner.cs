@@ -17,6 +17,27 @@ public sealed class DesktopEmulatorScanner(ISaveEngine engine)
     protected override ISaveTree OpenTree(string treeId) => new FileSystemSaveTree(treeId);
 
     protected override long InstallEpoch => BuildEpoch;
+
+    /// <summary>
+    /// skip-saves.txt beside the app's data: one file name per line, * and ? allowed, # for a
+    /// comment. For saves of a ROM hack PKForge takes for the original game, where an edit would
+    /// ruin the save.
+    /// </summary>
+    protected override bool IsKeptAway(string fileName)
+    {
+        try
+        {
+            var list = Path.Combine(FileSystem.AppDataDirectory, "skip-saves.txt");
+            return File.Exists(list) && File.ReadLines(list).Select(line => line.Trim())
+                .Any(line => line.Length > 0 && line[0] != '#' && System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(line, fileName));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The list exists and cannot be read: nothing is offered rather than the wrong save.
+            Services.AppLog.Warn("scan", $"skip-saves.txt could not be read, no save is linked: {error.Message}");
+            return true;
+        }
+    }
 }
 
 /// <summary>The scan cache in a file of its own beside the app's data.</summary>

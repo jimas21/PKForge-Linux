@@ -27,6 +27,8 @@ finish-args:
   - --filesystem=xdg-data/citra-emu
   - --filesystem=xdg-data/eden
   - --filesystem=~/.var/app/dev.eden_emu.eden
+  - --filesystem=xdg-data/citron
+  - --filesystem=xdg-data/yuzu
   - --filesystem=~/Emulation
   - --filesystem=~/retrodeck
   # SD cards on SteamOS, where EmuDeck can keep its saves.

@@ -27,27 +27,57 @@ public static class LinuxEmulatorLocations
         (EmulatorKind.Azahar, ".local/share/citra-emu", "Citra"),
         (EmulatorKind.Eden, ".local/share/eden", "Eden"),
         (EmulatorKind.Eden, ".var/app/dev.eden_emu.eden/data/eden", "Eden (Flatpak)"),
+        (EmulatorKind.Eden, ".local/share/citron", "Citron"),
+        (EmulatorKind.Eden, ".local/share/yuzu", "yuzu"),
         (EmulatorKind.RetroArch, "Emulation/saves/retroarch", "RetroArch (EmuDeck)"),
         (EmulatorKind.MelonDS, "Emulation/saves/melonds", "melonDS (EmuDeck)"),
         (EmulatorKind.Dolphin, "Emulation/saves/dolphin", "Dolphin (EmuDeck)"),
         (EmulatorKind.Azahar, "Emulation/saves/azahar", "Azahar (EmuDeck)"),
         (EmulatorKind.Azahar, "Emulation/saves/citra", "Citra (EmuDeck)"),
         (EmulatorKind.Eden, "Emulation/saves/eden", "Eden (EmuDeck)"),
+        (EmulatorKind.Azahar, "Emulation/storage/azahar", "Azahar (EmuDeck storage)"),
+        (EmulatorKind.Eden, "Emulation/storage/eden", "Eden (EmuDeck storage)"),
+        (EmulatorKind.Eden, "Emulation/storage/citron", "Citron (EmuDeck storage)"),
+        (EmulatorKind.Eden, "Emulation/storage/yuzu", "yuzu (EmuDeck storage)"),
         (EmulatorKind.RetroArch, "retrodeck/saves", "RetroDECK"),
     ];
+
+    /// <summary>
+    /// SD cards and drives: SteamOS mounts them at /run/media/deck/&lt;id&gt;, older versions at
+    /// /run/media/&lt;id&gt;. EmuDeck and RetroDECK can be installed there instead of in the home folder.
+    /// </summary>
+    private static IEnumerable<string> RemovableDrives(string media)
+    {
+        static bool Holds(string folder) =>
+            Directory.Exists(System.IO.Path.Combine(folder, "Emulation")) || Directory.Exists(System.IO.Path.Combine(folder, "retrodeck"));
+        static string[] Inside(string folder)
+        {
+            try { return Directory.Exists(folder) ? Directory.GetDirectories(folder) : []; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
+        }
+        foreach (var first in Inside(media).Order(StringComparer.Ordinal))
+        {
+            if (Holds(first)) yield return first;
+            foreach (var second in Inside(first).Order(StringComparer.Ordinal))
+                if (Holds(second)) yield return second;
+        }
+    }
 
     /// <summary>
     /// The candidate folders that exist under <paramref name="home"/>, minus any whose real
     /// location (symlinks resolved) is the same as, or inside, one already listed for the same
     /// emulator, or inside one of <paramref name="linked"/> (roots the player already has).
     /// </summary>
-    public static IReadOnlyList<FoundEmulatorFolder> Find(string home, IEnumerable<(EmulatorKind Kind, string Path)> linked)
+    public static IReadOnlyList<FoundEmulatorFolder> Find(string home, IEnumerable<(EmulatorKind Kind, string Path)> linked, string media = "/run/media")
     {
         var covered = linked.Select(root => (root.Kind, Real: RealPath(root.Path))).ToList();
         var found = new List<FoundEmulatorFolder>();
-        foreach (var (kind, relative, name) in Candidates)
+        var places = Candidates.Select(c => (c.Kind, Path: System.IO.Path.Combine(home, c.Relative), c.Name))
+            .Concat(RemovableDrives(media).SelectMany(drive => Candidates
+                .Where(c => !c.Relative.StartsWith('.'))
+                .Select(c => (c.Kind, Path: System.IO.Path.Combine(drive, c.Relative), Name: c.Name + ", SD card"))));
+        foreach (var (kind, path, name) in places)
         {
-            var path = System.IO.Path.Combine(home, relative);
             if (!Directory.Exists(path)) continue;
             var real = RealPath(path);
             if (covered.Any(c => c.Kind == kind && IsSameOrInside(real, c.Real))) continue;

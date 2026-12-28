@@ -46,6 +46,9 @@ public abstract class EmulatorSaveScanner(ISaveEngine engine, IScanCacheStore ca
     /// </summary>
     protected abstract long InstallEpoch { get; }
 
+    /// <summary>Saves the player keeps away from PKForge, by file name: never read, never offered.</summary>
+    protected virtual bool IsKeptAway(string fileName) => false;
+
     private sealed class ScanState
     {
         public int FilesSeen;
@@ -309,6 +312,11 @@ public abstract class EmulatorSaveScanner(ISaveEngine engine, IScanCacheStore ca
     private DetectedSave? TryDetect(ISaveTree tree, SaveTreeEntry child, EmulatorKind kind,
         string gameLabel, ScanState state)
     {
+        if (IsKeptAway(child.Name))
+        {
+            state.Trace($"KEPT AWAY by the player's list: {child.Name}");
+            return null;
+        }
         try
         {
             var documentId = tree.DocumentIdFor(child.DocId);

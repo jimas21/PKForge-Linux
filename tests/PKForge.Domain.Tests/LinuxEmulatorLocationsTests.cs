@@ -8,7 +8,15 @@ public sealed class LinuxEmulatorLocationsTests : IDisposable
 {
     private readonly string _home = Directory.CreateTempSubdirectory("pkforge-home-").FullName;
 
-    public void Dispose() => Directory.Delete(_home, recursive: true);
+    private readonly string _media = Directory.CreateTempSubdirectory("pkforge-media-").FullName;
+
+    public void Dispose()
+    {
+        Directory.Delete(_home, recursive: true);
+        Directory.Delete(_media, recursive: true);
+    }
+
+    private string OnCard(string relative) => Directory.CreateDirectory(Path.Combine(_media, relative)).FullName;
 
     private string Folder(string relative) => Directory.CreateDirectory(Path.Combine(_home, relative)).FullName;
 
@@ -18,7 +26,7 @@ public sealed class LinuxEmulatorLocationsTests : IDisposable
         Folder(".var/app/org.libretro.RetroArch/config/retroarch");
         Folder(".local/share/dolphin-emu");
 
-        var found = LinuxEmulatorLocations.Find(_home, []);
+        var found = LinuxEmulatorLocations.Find(_home, [], _media);
 
         Assert.Equal([EmulatorKind.RetroArch, EmulatorKind.Dolphin], found.Select(f => f.Kind));
         Assert.Equal("RetroArch (Flatpak)", found[0].DisplayName);
@@ -32,7 +40,7 @@ public sealed class LinuxEmulatorLocationsTests : IDisposable
         Folder("Emulation/saves");
         Directory.CreateSymbolicLink(Path.Combine(_home, "Emulation/saves/retroarch"), flatpakSaves);
 
-        var found = LinuxEmulatorLocations.Find(_home, []);
+        var found = LinuxEmulatorLocations.Find(_home, [], _media);
 
         var only = Assert.Single(found);
         Assert.Equal("RetroArch (Flatpak)", only.DisplayName);
@@ -44,8 +52,41 @@ public sealed class LinuxEmulatorLocationsTests : IDisposable
         Folder(".config/retroarch");
         Folder(".local/share/azahar-emu");
 
-        var found = LinuxEmulatorLocations.Find(_home, [(EmulatorKind.RetroArch, _home)]);
+        var found = LinuxEmulatorLocations.Find(_home, [(EmulatorKind.RetroArch, _home)], _media);
 
         Assert.Equal([EmulatorKind.Azahar], found.Select(f => f.Kind));
+    }
+
+    [Theory]
+    [InlineData("deck/793c361d")] // SteamOS 3.5 and later
+    [InlineData("mmcblk0p1")]     // earlier
+    public void FindsEmuDeckOnAnSdCard(string card)
+    {
+        var azahar = OnCard(card + "/Emulation/storage/azahar");
+        var melon = OnCard(card + "/Emulation/saves/melonds");
+        OnCard("deck/holiday-photos/DCIM");
+
+        var found = LinuxEmulatorLocations.Find(_home, [], _media);
+
+        Assert.Equal([melon, azahar], found.Select(f => f.Path).OrderBy(path => path.Contains("azahar")));
+        Assert.All(found, f => Assert.EndsWith(", SD card", f.DisplayName));
+    }
+
+    [Fact]
+    public void HomeFoldersOfAnotherSystemOnTheCardAreNotSearched()
+    {
+        OnCard("deck/793c361d/Emulation");
+        OnCard("deck/793c361d/.config/retroarch");
+
+        Assert.Empty(LinuxEmulatorLocations.Find(_home, [], _media));
+    }
+
+    [Fact]
+    public void CitronAndYuzuAreRead()
+    {
+        Folder(".local/share/citron");
+        Folder(".local/share/yuzu");
+
+        Assert.Equal(["Citron", "yuzu"], LinuxEmulatorLocations.Find(_home, [], _media).Select(f => f.DisplayName));
     }
 }
