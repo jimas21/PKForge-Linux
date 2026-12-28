@@ -68,6 +68,7 @@
     <!-- Android opens its bundled fonts as plain assets; here they have to be listed as such too. -->
     <MauiAsset Include="Resources/Fonts/*.ttf" LogicalName="%(Filename)%(Extension)" />
     <None Update="Desktop/pkforge.sh" Link="pkforge.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Desktop/update.sh" Link="update.sh" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup Condition="'$(PKForgeDesktop)' == 'true'">
     <AndroidLinkDescription Remove="Platforms/Android/linker.xml" />

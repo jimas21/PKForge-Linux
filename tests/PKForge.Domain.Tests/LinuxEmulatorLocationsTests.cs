@@ -58,7 +58,7 @@ public sealed class LinuxEmulatorLocationsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("deck/793c361d")] // SteamOS 3.5 and later
+    [InlineData("deck/0a1b2c3d")] // SteamOS 3.5 and later
     [InlineData("mmcblk0p1")]     // earlier
     public void FindsEmuDeckOnAnSdCard(string card)
     {
@@ -75,8 +75,8 @@ public sealed class LinuxEmulatorLocationsTests : IDisposable
     [Fact]
     public void HomeFoldersOfAnotherSystemOnTheCardAreNotSearched()
     {
-        OnCard("deck/793c361d/Emulation");
-        OnCard("deck/793c361d/.config/retroarch");
+        OnCard("deck/0a1b2c3d/Emulation");
+        OnCard("deck/0a1b2c3d/.config/retroarch");
 
         Assert.Empty(LinuxEmulatorLocations.Find(_home, [], _media));
     }
@@ -88,5 +88,19 @@ public sealed class LinuxEmulatorLocationsTests : IDisposable
         Folder(".local/share/yuzu");
 
         Assert.Equal(["Citron", "yuzu"], LinuxEmulatorLocations.Find(_home, [], _media).Select(f => f.DisplayName));
+    }
+
+    [Fact]
+    public void EmuDeckFolderOfLinksIsListedOnlyWhenItLeadsSomewhereNew()
+    {
+        if (!OperatingSystem.IsLinux()) return; // symlinks need no privilege only on Linux
+        var storage = OnCard("deck/0a1b2c3d/Emulation/storage/azahar/sdmc");
+        var oldCitra = Folder("old-citra/sdmc");
+        Directory.CreateSymbolicLink(Path.Combine(OnCard("deck/0a1b2c3d/Emulation/saves/azahar"), "saves"), storage);
+        Directory.CreateSymbolicLink(Path.Combine(OnCard("deck/0a1b2c3d/Emulation/saves/citra"), "saves"), oldCitra);
+
+        var found = LinuxEmulatorLocations.Find(_home, [], _media);
+
+        Assert.Equal(["Azahar (EmuDeck storage), SD card", "Citra (EmuDeck), SD card"], found.Select(f => f.DisplayName));
     }
 }

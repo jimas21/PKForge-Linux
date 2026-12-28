@@ -29,16 +29,17 @@ public static class LinuxEmulatorLocations
         (EmulatorKind.Eden, ".var/app/dev.eden_emu.eden/data/eden", "Eden (Flatpak)"),
         (EmulatorKind.Eden, ".local/share/citron", "Citron"),
         (EmulatorKind.Eden, ".local/share/yuzu", "yuzu"),
+        // The real folders first: Emulation/saves is mostly links into them.
+        (EmulatorKind.Azahar, "Emulation/storage/azahar", "Azahar (EmuDeck storage)"),
+        (EmulatorKind.Eden, "Emulation/storage/eden", "Eden (EmuDeck storage)"),
+        (EmulatorKind.Eden, "Emulation/storage/citron", "Citron (EmuDeck storage)"),
+        (EmulatorKind.Eden, "Emulation/storage/yuzu", "yuzu (EmuDeck storage)"),
         (EmulatorKind.RetroArch, "Emulation/saves/retroarch", "RetroArch (EmuDeck)"),
         (EmulatorKind.MelonDS, "Emulation/saves/melonds", "melonDS (EmuDeck)"),
         (EmulatorKind.Dolphin, "Emulation/saves/dolphin", "Dolphin (EmuDeck)"),
         (EmulatorKind.Azahar, "Emulation/saves/azahar", "Azahar (EmuDeck)"),
         (EmulatorKind.Azahar, "Emulation/saves/citra", "Citra (EmuDeck)"),
         (EmulatorKind.Eden, "Emulation/saves/eden", "Eden (EmuDeck)"),
-        (EmulatorKind.Azahar, "Emulation/storage/azahar", "Azahar (EmuDeck storage)"),
-        (EmulatorKind.Eden, "Emulation/storage/eden", "Eden (EmuDeck storage)"),
-        (EmulatorKind.Eden, "Emulation/storage/citron", "Citron (EmuDeck storage)"),
-        (EmulatorKind.Eden, "Emulation/storage/yuzu", "yuzu (EmuDeck storage)"),
         (EmulatorKind.RetroArch, "retrodeck/saves", "RetroDECK"),
     ];
 
@@ -81,10 +82,25 @@ public static class LinuxEmulatorLocations
             if (!Directory.Exists(path)) continue;
             var real = RealPath(path);
             if (covered.Any(c => c.Kind == kind && IsSameOrInside(real, c.Real))) continue;
+            if (OnlyLinksInto(path, covered.Where(c => c.Kind == kind).Select(c => c.Real).ToList())) continue;
             covered.Add((kind, real));
             found.Add(new FoundEmulatorFolder(kind, path, name));
         }
         return found;
+    }
+
+    /// <summary>
+    /// EmuDeck's Emulation/saves/&lt;emulator&gt; folders hold only links ("saves", "states") to the
+    /// emulator's own folder. Once that one is linked, the same saves must not be listed twice.
+    /// </summary>
+    private static bool OnlyLinksInto(string path, List<string> covered)
+    {
+        try
+        {
+            var folders = Directory.GetDirectories(path);
+            return folders.Length > 0 && folders.All(folder => covered.Any(root => IsSameOrInside(RealPath(folder), root)));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     private static bool IsSameOrInside(string path, string folder) =>

@@ -1,0 +1,165 @@
+name: Linux
+
+# Follows PKForge's Android releases: takes the newest one, adds this branch's Linux part, runs
+# every test, starts the app once, and only then publishes. Nothing is published when a step fails.
+on:
+  schedule:
+    - cron: '23 */3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [linux]
+    paths-ignore: ['packaging/linux/built.txt', '**.md']
+
+permissions:
+  contents: write
+  issues: write
+  actions: read
+
+concurrency:
+  group: linux
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: sofianeelhor/PKForge
+  GH_TOKEN: ${{ github.token }}
+  DOTNET_NOLOGO: 1
+  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  DOTNET_ROLL_FORWARD: Major
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: linux
+          fetch-depth: 0
+
+      - name: Is there a new PKForge?
+        id: plan
+        run: |
+          latest=$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)
+          [[ $latest =~ ^v[0-9]+(\.[0-9]+)+$ ]] || { echo "unexpected release name: $latest"; exit 1; }
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            [ "$(cut -d' ' -f1 packaging/linux/built.txt)" != "$latest" ] || grep -q 'not released' packaging/linux/built.txt || build=false
+            # Already reported as broken: wait for a fix (a push) or for the next version.
+            [ -z "$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$latest did not build\" in:title" --json number --jq '.[].number')" ] || build=false
+          fi
+          echo "upstream=$latest" >> "$GITHUB_OUTPUT"
+          echo "release=linux-${latest#v}-$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+          echo "PKForge $latest, build: $build"
+
+      - name: Add the Linux part to it
+        if: steps.plan.outputs.build == 'true'
+        env:
+          LATEST: ${{ steps.plan.outputs.upstream }}
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "refs/tags/$LATEST:refs/upstream/$LATEST"
+          git merge --no-edit "refs/upstream/$LATEST" || { echo "::error::$LATEST and the Linux part change the same lines"; git diff --name-only --diff-filter=U; exit 1; }
+          git submodule update --init --recursive --depth 1
+          # The Linux app builds with .NET 11; PKForge itself pins 10.
+          echo '{"sdk":{"version":"11.0.100","rollForward":"latestFeature"}}' > global.json
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.plan.outputs.build == 'true'
+        with:
+          dotnet-version: 11.0.1xx
+
+      - uses: actions/cache@v4
+        if: steps.plan.outputs.build == 'true'
+        with:
+          path: ~/.nuget/packages
+          key: nuget-linux-${{ hashFiles('**/*.csproj', 'Directory.*.props') }}
+          restore-keys: nuget-linux-
+
+      - name: Install what the build needs
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          dotnet workload install maui-tizen
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb imagemagick libice6 libsm6 libfontconfig1 libgl1 > /dev/null
+
+      - name: Tests
+        if: steps.plan.outputs.build == 'true'
+        run: |
+          for suite in Domain Engine; do dotnet build "tests/PKForge.$suite.Tests" -c Release -v q; done
+          dotnet test tests/PKForge.Domain.Tests -c Release --no-build > domain.log 2>&1 & domain=$!
+          dotnet test tests/PKForge.Engine.Tests -c Release --no-build > engine.log 2>&1 & engine=$!
+          failed=0; wait $domain || failed=1; wait $engine || failed=1
+          grep -hE '\[FAIL\]|Passed!|Failed!' domain.log engine.log || true
+          exit $failed
+
+      - name: Build
+        if: steps.plan.outputs.build == 'true'
+        env:
+          RELEASE: ${{ steps.plan.outputs.release }}
+        run: |
+          dotnet publish src/PKForge.App/PKForge.App.csproj -p:PKForgeDesktop=true -c Release -r linux-x64 --self-contained -o out -v q
+          echo "$RELEASE" > out/VERSION
+          cp packaging/linux/org.pkforge.app.png out/icon.png
+          cp LICENSE* out/
+          chmod +x out/PKForge.App out/pkforge.sh out/update.sh
+
+      - name: Start it once
+        if: steps.plan.outputs.build == 'true'
+        run: packaging/linux/smoke.sh out first-screen.png
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.plan.outputs.build == 'true'
+        with:
+          name: check
+          path: |
+            first-screen.png
+            domain.log
+            engine.log
+          if-no-files-found: ignore
+
+      - name: Publish
+        if: steps.plan.outputs.build == 'true'
+        env:
+          LATEST: ${{ steps.plan.outputs.upstream }}
+          RELEASE: ${{ steps.plan.outputs.release }}
+        run: |
+          mkdir release
+          tar --owner=0 --group=0 -czf release/pkforge-linux-x64.tar.gz -C out .
+          # The exact source of this build, PKHeX included (GPLv3).
+          git checkout -q -- global.json
+          git ls-files --recurse-submodules -z | tar --null --no-recursion -czf release/source.tar.gz -T -
+          (cd release && sha256sum pkforge-linux-x64.tar.gz > pkforge-linux-x64.tar.gz.sha256)
+          cp packaging/linux/install.sh release/
+          printf 'PKForge %s for Linux and SteamOS (x86-64). What is new: https://github.com/%s/releases/tag/%s\n' "${LATEST#v}" "$UPSTREAM" "$LATEST" > notes.md
+          gh release create "$RELEASE" release/* -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "PKForge ${LATEST#v} for Linux" --notes-file notes.md --latest
+
+      - name: Remember what was published
+        if: steps.plan.outputs.build == 'true'
+        env:
+          LATEST: ${{ steps.plan.outputs.upstream }}
+          RELEASE: ${{ steps.plan.outputs.release }}
+        run: |
+          git fetch -q origin linux
+          git checkout -q -f -B record origin/linux
+          echo "$LATEST $RELEASE" > packaging/linux/built.txt
+          git add packaging/linux/built.txt
+          git commit -q -m "Published $RELEASE [skip ci]"
+          git push -q origin record:linux
+          for n in $(gh issue list -R "$GITHUB_REPOSITORY" --state open --search '"did not build" in:title' --json number --jq '.[].number'); do
+            gh issue close "$n" -R "$GITHUB_REPOSITORY" --comment "Fixed: $RELEASE is out."
+          done
+
+      - name: Say so when it stays broken
+        if: failure()
+        env:
+          LATEST: ${{ steps.plan.outputs.upstream }}
+        run: |
+          # One failure can be the network; the second one in a row is real.
+          before=$(gh run list -R "$GITHUB_REPOSITORY" --workflow linux.yml --limit 2 --json conclusion --jq '.[1].conclusion')
+          [ "$before" = failure ] && [ -n "$LATEST" ] || exit 0
+          title="PKForge $LATEST did not build for Linux"
+          [ -z "$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "\"$LATEST did not build\" in:title" --json number --jq '.[].number')" ] || exit 0
+          gh issue create -R "$GITHUB_REPOSITORY" --assignee "$GITHUB_REPOSITORY_OWNER" --title "$title" \
+            --body "The Linux part needs a change for $LATEST. The last good version stays installed and keeps working. Details: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

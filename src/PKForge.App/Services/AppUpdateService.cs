@@ -32,6 +32,8 @@ public sealed class AppUpdateService
     {
         if (AppInfo.Current.PackageName?.EndsWith(".debug", StringComparison.OrdinalIgnoreCase) == true)
             return new AppUpdateCheck(false, null, "Diagnostics builds are updated manually.");
+        if (!OperatingSystem.IsAndroid())
+            return new AppUpdateCheck(false, null, $"PKForge {AppInfo.Current.VersionString} for Linux. New versions install themselves at the next start.");
 
         using var checkTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         checkTimeout.CancelAfter(TimeSpan.FromSeconds(15));
@@ -222,7 +224,7 @@ public sealed class AppUpdateService
             || maker.Equals("Redmi", StringComparison.OrdinalIgnoreCase));
 #pragma warning restore CA1416
 #else
-    // Desktop builds update through their package (Flatpak, AppImage), never by themselves.
+    // Desktop builds are updated from outside the app: Desktop/update.sh, or their package.
     private static bool CanRequestInstalls() => false;
 
     public static bool OpenInstallPermissionSettings() => false;
