@@ -6,8 +6,22 @@ namespace PKForge.App;
 /// Save and folder access on a desktop filesystem: document ids are absolute paths and folder
 /// tree ids are directory paths, so no grant has to be persisted.
 /// </summary>
-public sealed class DesktopFileAccess : ISaveFileAccess, IFolderFileAccess
+public sealed class DesktopFileAccess : ISaveFileAccess, IFolderFileAccess, IFolderTreeAccess
 {
+    private readonly DirectoryTreeAccess _tree = new();
+
+    public ValueTask<IReadOnlyList<FolderEntry>> ListTreeAsync(string treeId, CancellationToken cancellationToken = default) =>
+        _tree.ListTreeAsync(treeId, cancellationToken);
+
+    ValueTask<byte[]> IFolderTreeAccess.ReadAsync(string treeId, string path, CancellationToken cancellationToken) =>
+        _tree.ReadAsync(treeId, path, cancellationToken);
+
+    ValueTask IFolderTreeAccess.WriteAsync(string treeId, string path, ReadOnlyMemory<byte> bytes, CancellationToken cancellationToken) =>
+        _tree.WriteAsync(treeId, path, bytes, cancellationToken);
+
+    public ValueTask<bool> DeleteAsync(string treeId, string path, CancellationToken cancellationToken = default) =>
+        _tree.DeleteAsync(treeId, path, cancellationToken);
+
     public async ValueTask<ReadOnlyMemory<byte>> ReadAsync(string documentId, CancellationToken cancellationToken = default) =>
         await File.ReadAllBytesAsync(documentId, cancellationToken).ConfigureAwait(false);
 
