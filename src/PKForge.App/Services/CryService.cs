@@ -307,8 +307,29 @@ public sealed class CryService
         player.Release();
     }
 #else
-    private static bool IsMuted() => true;
-    private bool StartPlayer(string path, CryFile cry) => false;
-    private void StopPlayer() { }
+    private DesktopAudio.Voice? _voice;
+
+    private static bool IsMuted() => false;
+
+    private bool StartPlayer(string path, CryFile cry)
+    {
+        StopPlayer();
+        if (DesktopAudio.Decode(path) is not { } samples)
+        {
+            try { File.Delete(path); } catch (IOException) { }
+            return false;
+        }
+        _voice = new DesktopAudio.Voice(new DesktopAudio.Samples(samples)) { Volume = MusicPlaces.Gain(Volume) };
+        if (!_voice.Start()) return false;
+        (_lastCry, _lastCryAt) = (cry.CachePath, DateTime.UtcNow);
+        AppLog.Info("cries", $"Cry {cry.CachePath}");
+        return true;
+    }
+
+    private void StopPlayer()
+    {
+        _voice?.Dispose();
+        _voice = null;
+    }
 #endif
 }

@@ -24,11 +24,12 @@ internal static partial class DesktopGamepad
     private static PadButton? _stickDirection;
     private static readonly float[] Axes = new float[4];
 
+    static DesktopGamepad() => NativeLibrary.SetDllImportResolver(typeof(DesktopGamepad).Assembly, Resolve);
+
     /// <summary>Starts listening for controllers on a background thread; a missing SDL2 only logs.</summary>
     public static void Start(IDispatcher ui)
     {
         _ui = ui;
-        NativeLibrary.SetDllImportResolver(typeof(DesktopGamepad).Assembly, Resolve);
         new Thread(Pump) { IsBackground = true, Name = "SDL gamepad" }.Start();
     }
 
